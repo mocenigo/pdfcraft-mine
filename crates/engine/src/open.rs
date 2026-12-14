@@ -232,6 +232,7 @@ impl Session {
                             ran_away: false,
                             highlight: context.highlight,
                             time_scale: context.xfa_time_scale,
+                            answers: Default::default(),
                             relaid: false,
                         };
                         let changes = xfa::on_open(&mut work, &tpl, &mut run);
@@ -307,7 +308,7 @@ impl Session {
         Ok(PreparedDocument { document })
     }
 
-    /// The last step of opening: build the document record and register it.
+    /// Build a document record; `commit_open` later registers the prepared document in the session.
     fn build_document(context: &OpenContext, data: DocumentOpenData<'_>) -> Document {
         let DocumentOpenData { name, path, bytes, mut info, structure: cos, render_password, password, xfa, as_opened } = data;
         let mut config = RenderConfig { password: render_password.as_deref().map(Arc::from), ..Default::default() };
@@ -405,9 +406,11 @@ impl Session {
             xfa_template: None,
             xfa_scripts_off: false,
             xfa_exited: Default::default(),
+            xfa_ran_away: Default::default(),
             fonts_stale: false,
             xfa_warnings: Vec::new(),
             edit_notices: Vec::new(),
+            alpha: Default::default(),
         }
     }
 }
