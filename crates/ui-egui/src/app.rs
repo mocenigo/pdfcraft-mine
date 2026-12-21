@@ -293,6 +293,7 @@ impl PdfCraftApp {
             preferences: None,
             shortcuts: None,
             panes: Default::default(),
+            windows: Default::default(),
             dock: std::sync::Arc::new(side_panels::default_workspace(craft::behavior::DockSide::End)),
             dock_specs: Default::default(),
             dock_shown: Default::default(),
@@ -866,6 +867,7 @@ impl PdfCraftApp {
     fn logic_unguarded(&mut self, ctx: &egui::Context) {
         #[cfg(test)]
         self.injected_panic(crate::frame_guard::FramePart::Logic);
+        self.windows.enabled = craft::ui::runtime::windows::windowless_root(ctx);
         // Files the operating system asked to open reach the intake before this frame opens it.
         if let Some(poll) = &self.os_events {
             poll();
@@ -918,7 +920,9 @@ impl PdfCraftApp {
         self.poll_print();
         // Scrolling and group-drag previews are transient: never resume after changing tabs,
         // opening a modal/palette, or returning to a window that lost focus.
-        let blocked = self.modal_open() || self.palette_open || !ctx.input(|i| i.focused);
+        // The windowless root never gets OS focus, even during a drag in a document.
+        let focused = ctx.input(|i| i.focused || (self.windows.enabled && i.raw.viewports.values().any(|v| v.focused == Some(true))));
+        let blocked = self.modal_open() || self.palette_open || !focused;
         for (index, view) in self.views.iter_mut().enumerate() {
             let shut = blocked || self.active != Some(index);
             view.session.objects.set_input_blocked(shut);
@@ -951,7 +955,9 @@ impl PdfCraftApp {
         }
         self.reopen_returned_rename(ctx);
         self.settle_presign(ctx);
-        self.sync_titles(ctx);
+        if !craft::ui::runtime::windows::windowless_root(ctx) {
+            self.sync_titles(ctx);
+        }
     }
 
     fn ui_unguarded(&mut self, ui: &mut egui::Ui) {
@@ -975,6 +981,15 @@ impl PdfCraftApp {
         // Forms' scripts read Highlight fields as `app.runtimeHighlight`.
         let highlight = self.active.and_then(|i| self.views.get(i)).map_or(self.highlight_fields, |v| v.session.highlight_fields);
         self.session.set_field_highlight(highlight);
+        if craft::ui::runtime::windows::windowless_root(&ctx) {
+            self.show_document_windows(ui);
+        } else {
+            self.window_ui(ui, true);
+        }
+    }
+
+    pub(crate) fn window_ui(&mut self, ui: &mut egui::Ui, front: bool) {
+        let ctx = ui.ctx().clone();
         panes::frame(self, &ctx);
         self.sync_titles(&ctx);
         // The accessible window takes the same name, so a screen reader (AT-SPI on Linux, UIA on
@@ -984,6 +999,9 @@ impl PdfCraftApp {
         // The shell's body is the dock, whose document panel draws the page area or what takes its place
         // (`side_panels::document_view`).
         chrome::shell(self, ui);
+        if !front {
+            return;
+        }
         // The keys the app reads itself, once the shell's pass has fired the commands and the tool host has taken
         // its tools' keys; leaving full screen is followed in this same pass.
         self.shortcuts(&ctx);
