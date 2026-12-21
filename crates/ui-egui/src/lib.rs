@@ -54,6 +54,8 @@ mod dialogs;
 mod shown_boxes;
 pub use edit_text_ui::{CropMode, ImageSelection};
 mod document_windows;
+#[cfg(target_os = "macos")]
+pub use document_windows::DialogWindows;
 mod editing;
 mod home;
 mod hotbar;
@@ -248,6 +250,8 @@ pub struct PdfCraftApp {
     /// macOS: the Save Changes question as the system's sheet on this window; `None` asks in the app's own dialog.
     #[cfg(target_os = "macos")]
     save_sheet: Option<craft::dialogs::Dialogs<()>>,
+    #[cfg(target_os = "macos")]
+    pub dialog_windows: std::sync::Arc<DialogWindows>,
     /// The settings store the preferences are read from and written to.
     pub(crate) settings: Option<settings::Store>,
     /// The dialogs, prompts and notices the app has open, and their results.
